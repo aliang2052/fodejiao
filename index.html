@@ -1,0 +1,982 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>神奇门将 · 佛得角的故事</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+<link href="vendor/maplibre-gl-v5.css" rel="stylesheet" />
+<script src="vendor/maplibre-gl-v5.js"></script>
+<style>
+  :root{
+    --panel:rgba(20,22,28,.82);
+    --panel-solid:#15171d;
+    --stroke:rgba(255,255,255,.09);
+    --text:#e9ebf0;
+    --muted:#9aa0ad;
+    --accent:#5b8cff;
+    --accent2:#7b6bff;
+    --pill:rgba(24,26,33,.9);
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%;width:100%;overflow:hidden;background:#0c0d10;
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Inter,Roboto,Helvetica,Arial,sans-serif;
+    color:var(--text);-webkit-font-smoothing:antialiased}
+  #map{position:absolute;inset:0}
+
+  /* loading splash */
+  #splash{position:absolute;inset:0;z-index:50;display:flex;align-items:center;justify-content:center;
+    flex-direction:column;gap:18px;background:radial-gradient(120% 120% at 50% 30%,#1a1d29 0%,#0a0b0f 70%);
+    transition:opacity .8s ease;}
+  #splash.hide{opacity:0;pointer-events:none}
+  #splash .logo{font-size:34px;font-weight:800;letter-spacing:.5px;
+    background:linear-gradient(90deg,#7b9bff,#b78bff);-webkit-background-clip:text;background-clip:text;color:transparent}
+  #splash .sub{color:var(--muted);font-size:13px}
+  .spinner{width:30px;height:30px;border-radius:50%;border:3px solid rgba(255,255,255,.12);
+    border-top-color:var(--accent);animation:spin .8s linear infinite}
+  @keyframes spin{to{transform:rotate(360deg)}}
+
+  /* top hint pill */
+  .topbar{position:absolute;top:14px;left:50%;transform:translateX(-50%);z-index:20;
+    display:flex;align-items:center;gap:10px;padding:8px 16px;border-radius:999px;
+    background:var(--pill);border:1px solid var(--stroke);backdrop-filter:blur(14px);
+    box-shadow:0 8px 30px rgba(0,0,0,.35);font-size:12.5px}
+  .topbar b{font-weight:700}
+  .topbar .dot{width:7px;height:7px;border-radius:50%;background:#3ddc84;box-shadow:0 0 8px #3ddc84}
+  .topbar .hint{color:var(--muted)}
+  .topbar .sep{color:rgba(255,255,255,.2)}
+
+  /* sidebar */
+  .sidebar{position:absolute;top:60px;left:16px;bottom:74px;width:320px;z-index:25;
+    display:flex;flex-direction:column;border-radius:18px;overflow:hidden;
+    background:var(--panel);border:1px solid var(--stroke);backdrop-filter:blur(22px);
+    box-shadow:0 18px 50px rgba(0,0,0,.45);transition:transform .35s cubic-bezier(.4,0,.2,1),opacity .3s}
+  .sidebar.collapsed{transform:translateX(-360px);opacity:0;pointer-events:none}
+  .sb-head{padding:18px 18px 12px}
+  .sb-head h1{margin:0;font-size:17px;font-weight:750;letter-spacing:.2px}
+  .sb-head p{margin:6px 0 0;font-size:11.5px;color:var(--muted);line-height:1.4}
+  .sb-search{margin:4px 16px 10px;display:flex;align-items:center;gap:8px;padding:9px 12px;
+    background:rgba(255,255,255,.05);border:1px solid var(--stroke);border-radius:10px}
+  .sb-search input{flex:1;background:none;border:none;outline:none;color:var(--text);font-size:13px}
+  .sb-search input::placeholder{color:var(--muted)}
+  .sb-search svg{flex:none;opacity:.55}
+  .sb-list{flex:1;overflow-y:auto;padding:0 8px 10px}
+  .sb-list::-webkit-scrollbar{width:8px}
+  .sb-list::-webkit-scrollbar-thumb{background:rgba(255,255,255,.12);border-radius:8px}
+  .lm{display:flex;align-items:center;gap:12px;padding:10px 10px;border-radius:12px;cursor:pointer;
+    transition:background .15s;border:1px solid transparent}
+  .lm:hover{background:rgba(255,255,255,.05)}
+  .lm.active{background:linear-gradient(90deg,rgba(91,140,255,.22),rgba(123,107,255,.10));border-color:rgba(120,150,255,.35)}
+  .lm .ico{flex:none;width:34px;height:34px;border-radius:10px;display:flex;align-items:center;justify-content:center;
+    font-size:17px;background:rgba(255,255,255,.06);border:1px solid var(--stroke)}
+  .lm .meta{min-width:0}
+  .lm .meta .nm{font-size:13.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .lm .meta .ds{font-size:11px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:2px}
+
+  /* bottom controls */
+  .controls{position:absolute;bottom:18px;left:50%;transform:translateX(-50%);z-index:20;
+    display:flex;gap:6px;padding:6px;border-radius:999px;background:var(--pill);
+    border:1px solid var(--stroke);backdrop-filter:blur(14px);box-shadow:0 8px 30px rgba(0,0,0,.4)}
+  .ctrl{display:flex;align-items:center;gap:7px;padding:9px 16px;border-radius:999px;cursor:pointer;
+    font-size:12.5px;font-weight:600;color:var(--text);background:transparent;border:none;transition:background .15s,color .15s}
+  .ctrl:hover{background:rgba(255,255,255,.07)}
+  .ctrl.on{background:linear-gradient(90deg,var(--accent),var(--accent2));color:#fff}
+  .ctrl svg{opacity:.9}
+  .ctrl.home{text-decoration:none;background:linear-gradient(90deg,#22b07a,#15806f);color:#eafff6}
+  .ctrl.home:hover{filter:brightness(1.08)}
+  .ctrl.wall{text-decoration:none;background:linear-gradient(90deg,#c0392b,#7a1f17);color:#ffeee9}
+  .ctrl.wall:hover{filter:brightness(1.1)}
+  .ctrl.keeper{text-decoration:none;background:linear-gradient(90deg,#ffd34d,#f4a000);color:#1a1205}
+  .ctrl.keeper:hover{filter:brightness(1.08)}
+
+  /* help bottom-right */
+  .help{position:absolute;right:16px;bottom:18px;z-index:18;padding:9px 13px;border-radius:12px;
+    background:var(--pill);border:1px solid var(--stroke);backdrop-filter:blur(12px);
+    font-size:11px;color:var(--muted);line-height:1.7;box-shadow:0 6px 22px rgba(0,0,0,.35)}
+  .help b{color:var(--text)}
+
+  /* maplibre control restyle */
+  .maplibregl-ctrl-group{background:var(--pill)!important;border:1px solid var(--stroke)!important;
+    border-radius:12px!important;overflow:hidden;backdrop-filter:blur(12px)}
+  .maplibregl-ctrl-group button{background:transparent!important}
+  .maplibregl-ctrl-group button+button{border-top:1px solid var(--stroke)!important}
+  .maplibregl-ctrl button .maplibregl-ctrl-icon{filter:invert(1) brightness(1.6)}
+  .maplibregl-ctrl-bottom-right{bottom:84px}
+  .maplibregl-ctrl-scale{background:var(--pill)!important;border-color:var(--stroke)!important;
+    color:var(--muted)!important;border-radius:6px;padding:1px 6px}
+
+  /* marker */
+  .mk{width:30px;height:30px;border-radius:50% 50% 50% 0;transform:rotate(-45deg);cursor:pointer;
+    background:linear-gradient(145deg,#2a2d36,#15171d);border:1.5px solid rgba(255,255,255,.6);
+    box-shadow:0 4px 12px rgba(0,0,0,.5);display:flex;align-items:center;justify-content:center;
+    transition:transform .2s}
+  .mk:hover{transform:rotate(-45deg) scale(1.15)}
+  .mk span{transform:rotate(45deg);font-size:14px;line-height:1}
+  .mk.hot{background:linear-gradient(145deg,#5b8cff,#7b6bff);border-color:#fff}
+  /* 章节配色 */
+  .mk.match{background:linear-gradient(145deg,#e0341d,#7a0f0f);border-color:rgba(255,210,120,.95)}  /* 那一夜/对手 红 */
+  .mk.cv{background:linear-gradient(145deg,#1d4ed8,#0b2a7a);border-color:rgba(255,255,255,.85)}       /* 佛得角 蓝 */
+  .mk.world{background:linear-gradient(145deg,#7b6bff,#3b2f9e);border-color:rgba(255,255,255,.8)}     /* 散落世界 紫 */
+  .mk.scale{background:linear-gradient(145deg,#1f9aa6,#0c5a63);border-color:rgba(200,255,255,.9)}     /* 大小对比 青 */
+  .mk.hero{background:linear-gradient(145deg,#ffd34d,#f4a000);border-color:#fff;
+    box-shadow:0 4px 14px rgba(244,160,0,.6);animation:pulse 1.8s ease-in-out infinite;z-index:2}
+  @keyframes pulse{0%,100%{box-shadow:0 4px 14px rgba(244,160,0,.55)}50%{box-shadow:0 4px 26px rgba(244,160,0,.95)}}
+
+  /* sidebar section header */
+  .sb-section{padding:14px 12px 6px;font-size:10.5px;font-weight:700;letter-spacing:.08em;
+    text-transform:uppercase;color:var(--muted)}
+  .sb-section.match{color:#ff7a5a}
+  .sb-section.cv{color:#7aa6ff}
+  .sb-section.world{color:#b79bff}
+  .sb-section.scale{color:#5fd0d6}
+  .lm.hero{background:linear-gradient(90deg,rgba(255,211,77,.16),rgba(244,160,0,.05));
+    border-color:rgba(255,211,77,.4)}
+  .lm.hero .ico{background:linear-gradient(145deg,rgba(255,211,77,.3),rgba(244,160,0,.12));border-color:rgba(255,211,77,.5)}
+
+  .maplibregl-popup-content{background:var(--panel-solid);color:var(--text);border:1px solid var(--stroke);
+    border-radius:10px;padding:8px 12px;font-size:12px;box-shadow:0 8px 24px rgba(0,0,0,.5);max-width:230px}
+  .maplibregl-popup-tip{display:none}
+  .pop-nm{font-weight:700;font-size:13px}
+  .pop-ds{color:var(--muted);font-size:11px;margin-top:2px}
+  .pop-story{margin-top:7px;padding-top:7px;border-top:1px solid var(--stroke);font-size:11.5px;line-height:1.5;color:#ffe7a3}
+
+  /* 故事模式按钮（金色高亮 + 呼吸） */
+  .ctrl.story{background:linear-gradient(90deg,#ffd34d,#f4a000);color:#1a1205;font-weight:750}
+  .ctrl.story:hover{filter:brightness(1.07)}
+  .ctrl.story.glow{animation:storyGlow 2.2s ease-in-out infinite}
+  @keyframes storyGlow{0%,100%{box-shadow:0 0 0 0 rgba(244,160,0,.0)}50%{box-shadow:0 0 0 6px rgba(244,160,0,.28)}}
+
+  /* 电影化叙事层 */
+  #cinema{position:absolute;inset:0;z-index:40;pointer-events:none;opacity:0;transition:opacity .5s}
+  #cinema.on{opacity:1}
+  #cinema .bar{position:absolute;left:0;right:0;height:12vh;background:#000;transition:transform .6s cubic-bezier(.4,0,.2,1)}
+  #cinema .bar.top{top:0;transform:translateY(-100%)}
+  #cinema .bar.bot{bottom:0;transform:translateY(100%)}
+  #cinema.on .bar.top{transform:translateY(0)}
+  #cinema.on .bar.bot{transform:translateY(0)}
+  #caption{position:absolute;left:50%;bottom:16vh;transform:translateX(-50%) translateY(8px);
+    width:min(82vw,860px);text-align:center;font-size:clamp(19px,2.5vw,32px);font-weight:750;line-height:1.55;
+    color:#fff;text-shadow:0 2px 22px rgba(0,0,0,.92),0 0 2px rgba(0,0,0,.9);letter-spacing:.02em;
+    opacity:0;transition:opacity .55s ease,transform .55s ease}
+  #caption.show{opacity:1;transform:translateX(-50%) translateY(0)}
+  #caption b{color:#ffd34d}
+  #cinema .kicker{position:absolute;left:50%;top:calc(12vh + 22px);transform:translateX(-50%);
+    font-size:12px;letter-spacing:.35em;text-transform:uppercase;color:rgba(255,211,77,.85);
+    opacity:0;transition:opacity .5s}
+  #cinema.on .kicker{opacity:1}
+  #skipStory{position:absolute;top:calc(12vh + 16px);right:22px;pointer-events:auto;cursor:pointer;
+    padding:7px 14px;border-radius:999px;font-size:12px;font-weight:600;color:#fff;
+    background:rgba(0,0,0,.5);border:1px solid rgba(255,255,255,.25);backdrop-filter:blur(8px)}
+  #skipStory:hover{background:rgba(0,0,0,.7)}
+  #storyProg{position:absolute;left:0;bottom:0;height:3px;width:0;background:linear-gradient(90deg,#ffd34d,#f4a000);
+    transition:width .4s linear}
+  body.cinema .topbar,body.cinema .controls,body.cinema .help,body.cinema .sidebar,
+  body.cinema .maplibregl-ctrl{opacity:0;pointer-events:none;transition:opacity .4s}
+
+  /* 电影调色 + 暗角（仅故事模式启用，作用于底图画面） */
+  #grade{position:absolute;inset:0;z-index:5;pointer-events:none;opacity:0;transition:opacity .6s;
+    backdrop-filter:saturate(1.32) contrast(1.07) brightness(1.02);
+    -webkit-backdrop-filter:saturate(1.32) contrast(1.07) brightness(1.02);
+    box-shadow:inset 0 0 220px 50px rgba(0,0,0,.5)}
+  #grade::after{content:'';position:absolute;inset:0;
+    background:linear-gradient(180deg,rgba(255,168,82,.10),rgba(12,40,72,.16))}
+  body.cinema #grade{opacity:1}
+
+  /* 段落转场闪黑 */
+  #dip{position:absolute;inset:0;z-index:4;background:#000;opacity:0;pointer-events:none;transition:opacity .2s}
+  #dip.on{opacity:.85;transition:opacity .14s}
+
+  /* 故事中「走进家乡」提示 */
+  #enterHome{position:absolute;right:26px;bottom:34vh;z-index:6;
+    display:none;align-items:center;gap:8px;padding:13px 24px;border-radius:999px;cursor:pointer;
+    font-size:15px;font-weight:750;color:#06231a;text-decoration:none;pointer-events:auto;
+    background:linear-gradient(90deg,#46e6a4,#22b07a);box-shadow:0 8px 30px rgba(34,176,122,.5);
+    animation:homePulse 1.8s ease-in-out infinite}
+  #enterHome.show{display:inline-flex}
+  #enterHome:hover{filter:brightness(1.08)}
+  @keyframes homePulse{0%,100%{box-shadow:0 8px 26px rgba(34,176,122,.4)}50%{box-shadow:0 8px 38px rgba(70,230,164,.85)}}
+
+  #enterWall{position:absolute;right:26px;bottom:34vh;z-index:6;
+    display:none;align-items:center;gap:8px;padding:13px 24px;border-radius:999px;cursor:pointer;
+    font-size:15px;font-weight:750;color:#fff;text-decoration:none;pointer-events:auto;
+    background:linear-gradient(90deg,#ff6a4d,#c0392b);box-shadow:0 8px 30px rgba(192,57,43,.5);
+    animation:wallPulse 1.8s ease-in-out infinite}
+  #enterWall.show{display:inline-flex}
+  #enterWall:hover{filter:brightness(1.08)}
+  @keyframes wallPulse{0%,100%{box-shadow:0 8px 26px rgba(192,57,43,.4)}50%{box-shadow:0 8px 40px rgba(255,106,77,.85)}}
+
+  /* 第2拍「7次扑救回放」按钮（金色，右侧） */
+  #enterReplay{position:absolute;right:26px;bottom:34vh;z-index:6;
+    display:none;align-items:center;gap:8px;padding:13px 24px;border-radius:999px;cursor:pointer;
+    font-size:15px;font-weight:750;color:#1a1205;text-decoration:none;pointer-events:auto;
+    background:linear-gradient(90deg,#ffd34d,#f4a000);box-shadow:0 8px 30px rgba(244,160,0,.5);
+    animation:replayPulse 1.8s ease-in-out infinite}
+  #enterReplay.show{display:inline-flex}
+  #enterReplay:hover{filter:brightness(1.07)}
+  @keyframes replayPulse{0%,100%{box-shadow:0 8px 26px rgba(244,160,0,.4)}50%{box-shadow:0 8px 40px rgba(255,211,77,.85)}}
+
+  /* 照片墙浮层（叠在底图上，底图压暗虚化做背景） */
+  #wallOverlay{position:fixed;inset:0;z-index:60;opacity:0;pointer-events:none;
+    transition:opacity .5s ease;
+    background:rgba(9,12,22,.5);
+    backdrop-filter:blur(7px) saturate(1.05);-webkit-backdrop-filter:blur(7px) saturate(1.05)}
+  #wallOverlay.open{opacity:1;pointer-events:auto}
+  #wallFrame{width:100%;height:100%;border:0;display:block;background:transparent}
+  #wallClose{position:fixed;top:20px;right:22px;z-index:61;cursor:pointer;
+    padding:9px 16px;border-radius:999px;font-size:13px;font-weight:650;color:#1a1f2b;
+    background:rgba(255,255,255,.85);border:1px solid rgba(0,0,0,.12);backdrop-filter:blur(10px)}
+  #wallClose:hover{background:#fff}
+
+  /* 大数字飞入 */
+  #statwrap{position:absolute;left:50%;top:34%;transform:translate(-50%,14px) scale(.94);z-index:3;
+    text-align:center;pointer-events:none;opacity:0;transition:opacity .5s ease,transform .5s cubic-bezier(.2,.8,.2,1)}
+  #statwrap.show{opacity:1;transform:translate(-50%,0) scale(1)}
+  #statnum{font-size:clamp(46px,8vw,104px);font-weight:850;line-height:1;letter-spacing:-.02em;
+    color:#fff;text-shadow:0 4px 30px rgba(0,0,0,.6);
+    font-variant-numeric:tabular-nums}
+  #statlabel{margin-top:8px;font-size:clamp(13px,1.5vw,18px);font-weight:600;letter-spacing:.12em;
+    color:#ffd34d;text-shadow:0 2px 16px rgba(0,0,0,.8)}
+
+  /* 开场「让我们出发」 */
+  #launchWrap{position:absolute;left:50%;bottom:13%;transform:translate(-50%,16px);z-index:30;
+    text-align:center;opacity:0;pointer-events:none;transition:opacity .7s ease,transform .7s ease}
+  #launchWrap.show{opacity:1;transform:translate(-50%,0);pointer-events:auto}
+  #launchWrap .lw-from{font-size:12px;letter-spacing:.3em;color:rgba(255,255,255,.7);margin-bottom:14px;text-transform:uppercase}
+  #launch{padding:16px 38px;border:0;border-radius:999px;cursor:pointer;font-size:18px;font-weight:800;
+    color:#06122e;background:linear-gradient(90deg,#8fd0ff,#5b8cff);
+    box-shadow:0 10px 40px rgba(91,140,255,.55);animation:launchPulse 2s ease-in-out infinite}
+  #launch:hover{filter:brightness(1.07)}
+  #launchWrap .lw-sub{margin-top:14px;font-size:13.5px;color:rgba(233,237,245,.9);text-shadow:0 2px 14px rgba(0,0,0,.6)}
+  @keyframes launchPulse{0%,100%{box-shadow:0 10px 32px rgba(91,140,255,.45)}50%{box-shadow:0 10px 50px rgba(143,208,255,.9)}}
+
+  /* 飞行仪表 HUD */
+  #flightHud{position:absolute;top:64px;left:50%;transform:translateX(-50%) translateY(-8px);
+    z-index:22;display:flex;align-items:center;gap:18px;padding:12px 24px;border-radius:16px;
+    background:rgba(10,14,24,.72);border:1px solid rgba(255,255,255,.12);backdrop-filter:blur(14px);
+    box-shadow:0 10px 40px rgba(0,0,0,.45);opacity:0;pointer-events:none;transition:opacity .5s ease,transform .5s ease}
+  #flightHud.show{opacity:1;transform:translateX(-50%) translateY(0)}
+  #flightHud .fh-ico{font-size:20px;color:#8fd0ff;filter:drop-shadow(0 0 8px rgba(143,208,255,.7))}
+  #flightHud .fh-item{text-align:center;min-width:74px}
+  #flightHud .fh-num{font-size:22px;font-weight:800;color:#fff;line-height:1;font-variant-numeric:tabular-nums;letter-spacing:.2px}
+  #flightHud .fh-lbl{margin-top:5px;font-size:10px;letter-spacing:.14em;color:#9aa6bd;text-transform:uppercase}
+  #flightHud .fh-sep{width:1px;height:30px;background:rgba(255,255,255,.14)}
+  #flightHud #fhTo{font-size:14px}
+
+  /* 飞到地标时的画面字幕 */
+  #placeCap{position:absolute;left:50%;bottom:92px;transform:translateX(-50%) translateY(10px);z-index:21;
+    max-width:min(560px,74vw);padding:14px 22px;border-radius:14px;text-align:center;pointer-events:none;
+    background:rgba(10,14,24,.82);border:1px solid rgba(255,255,255,.1);backdrop-filter:blur(12px);
+    box-shadow:0 10px 36px rgba(0,0,0,.45);opacity:0;transition:opacity .45s ease,transform .45s ease}
+  #placeCap.show{opacity:1;transform:translateX(-50%) translateY(0)}
+  #placeCap .pc-nm{font-size:17px;font-weight:750;color:#fff;margin-bottom:5px}
+  #placeCap .pc-ds{font-size:13.5px;line-height:1.65;color:#cdd6e6}
+  #placeCap .pc-ds b{color:#ffd9a3}
+  body.cinema #placeCap{display:none}   /* 故事模式用自己的字幕 */
+
+  /* 七连扑动画层 */
+  #saves{position:absolute;inset:0;z-index:3;pointer-events:none;opacity:0;transition:opacity .35s}
+  #saves.show{opacity:1}
+  #saves .goal{position:absolute;width:96px;height:60px;margin:-30px 0 0 -48px;border:3px solid rgba(255,255,255,.9);
+    border-bottom-width:4px;border-radius:4px;box-shadow:0 0 24px rgba(255,255,255,.35);
+    background:repeating-linear-gradient(90deg,transparent 0 9px,rgba(255,255,255,.18) 9px 10px),
+               repeating-linear-gradient(0deg,transparent 0 9px,rgba(255,255,255,.18) 9px 10px)}
+  #saves .ball{position:absolute;left:0;top:0;width:20px;height:20px;margin:-10px 0 0 -10px;border-radius:50%;
+    background:radial-gradient(circle at 32% 30%,#fff,#cfd3da 60%,#9aa0ad);
+    box-shadow:0 2px 10px rgba(0,0,0,.5);will-change:transform}
+  #saves .saveflash{position:absolute;width:120px;height:120px;margin:-60px 0 0 -60px;border-radius:50%;
+    background:radial-gradient(circle,rgba(255,221,77,.85),rgba(255,221,77,0) 70%);
+    animation:saveflash .48s ease-out forwards}
+  @keyframes saveflash{0%{transform:scale(.3);opacity:1}100%{transform:scale(1.4);opacity:0}}
+  #saves .saveCount{position:absolute;left:50%;top:24%;transform:translateX(-50%);
+    font-size:clamp(22px,3vw,40px);font-weight:850;color:#fff;text-shadow:0 3px 18px rgba(0,0,0,.7);
+    font-variant-numeric:tabular-nums}
+  #saves .saveCount.pop{animation:countpop .3s ease-out}
+  @keyframes countpop{0%{transform:translateX(-50%) scale(1)}40%{transform:translateX(-50%) scale(1.28);color:#ffd34d}100%{transform:translateX(-50%) scale(1)}}
+
+  @media(max-width:560px){
+    .sidebar{width:auto;left:10px;right:10px;top:56px;bottom:130px}
+    .help{display:none}
+    .controls{flex-wrap:wrap;justify-content:center;max-width:94vw}
+    .ctrl{padding:8px 12px}
+  }
+</style>
+</head>
+<body>
+<div id="map"></div>
+<div id="grade"></div>
+
+<div id="splash">
+  <div class="logo">神奇门将</div>
+  <div class="spinner"></div>
+  <div class="sub">加载中…</div>
+</div>
+
+<!-- 开场：亚特兰大出发 -->
+<div id="launchWrap">
+  <div class="lw-from">从这里 · 亚特兰大</div>
+  <button id="launch">✈️ 让我们出发</button>
+  <div class="lw-sub">飞向大西洋上的小国 —— 佛得角</div>
+</div>
+
+<!-- 飞行仪表：距离 / 时间 -->
+<div id="flightHud">
+  <span class="fh-ico">✈</span>
+  <div class="fh-item"><div class="fh-num" id="fhDist">0</div><div class="fh-lbl">公里 KM</div></div>
+  <div class="fh-sep"></div>
+  <div class="fh-item"><div class="fh-num" id="fhTime">0h 00m</div><div class="fh-lbl">飞行时间</div></div>
+  <div class="fh-sep"></div>
+  <div class="fh-item"><div class="fh-num" id="fhTo">亚特兰大 → 佛得角</div><div class="fh-lbl">航程</div></div>
+</div>
+
+<div class="topbar">
+  <span class="dot"></span><b>神奇门将</b>
+  <span class="sep">·</span><span class="hint">滚轮缩放</span>
+  <span class="sep">·</span><span class="hint">拖动平移</span>
+  <span class="sep">·</span><span class="hint">右键拖动倾斜</span>
+</div>
+
+<aside class="sidebar" id="sidebar">
+  <div class="sb-head">
+    <h1>佛得角的故事</h1>
+    <p>从门将那一夜，到他的国家。点任意章节飞往，或按下方「佛得角的故事」一镜到底。</p>
+  </div>
+  <div class="sb-search">
+    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>
+    <input id="search" type="text" placeholder="搜索地标…" autocomplete="off"/>
+  </div>
+  <div class="sb-list" id="list"></div>
+</aside>
+
+<div class="controls">
+  <button class="ctrl story glow" id="btnStory" title="播放佛得角的故事">
+    <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>
+    佛得角的故事
+  </button>
+  <button class="ctrl on" id="btnPlaces" title="显示/隐藏地标面板">
+    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0Z"/><circle cx="12" cy="10" r="3"/></svg>
+    地标
+  </button>
+  <button class="ctrl" id="btnTour" title="在地标间自动飞览">
+    <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>
+    自动巡览
+  </button>
+  <button class="ctrl" id="btnOrbit" title="环绕当前视角旋转">
+    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12a9 9 0 1 1-9-9"/><path d="M21 3v6h-6"/></svg>
+    环绕
+  </button>
+  <button class="ctrl" id="btnTop" title="俯视视角">
+    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2 2 7l10 5 10-5-10-5Z"/><path d="m2 17 10 5 10-5M2 12l10 5 10-5"/></svg>
+    俯视
+  </button>
+  <a class="ctrl home" id="btnHome" href="hometown.html" title="走进门将家乡的 3D 实景">
+    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 11l9-8 9 8"/><path d="M5 10v10h14V10"/><path d="M9 20v-6h6v6"/></svg>
+    家乡实景
+  </a>
+  <a class="ctrl wall" id="btnWall" href="wall.html" title="那一夜的照片墙">
+    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
+    照片墙
+  </a>
+  <a class="ctrl keeper" id="btnKeeper" href="http://localhost:8753/index.html" title="神奇门将 · 7次扑救逐球回放">
+    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2 4 5v6c0 5 3.5 9 8 11 4.5-2 8-6 8-11V5l-8-3Z"/><path d="m9 12 2 2 4-4"/></svg>
+    神奇门将
+  </a>
+</div>
+
+<div class="help">
+  <div><b>滚轮</b> 缩放 &nbsp;·&nbsp; <b>拖动</b> 平移</div>
+  <div><b>右键拖动</b> / <b>Ctrl+拖动</b> 倾斜与旋转</div>
+</div>
+
+<!-- 飞到地标时的画面字幕 -->
+<div id="placeCap"></div>
+
+<div id="cinema">
+  <div id="saves"></div>
+  <div id="statwrap"><div id="statnum">0</div><div id="statlabel"></div></div>
+  <div id="dip"></div>
+  <div class="bar top"></div>
+  <div class="bar bot"></div>
+  <div class="kicker">CABO VERDE</div>
+  <div id="caption"></div>
+  <a id="enterHome" href="hometown.html">🚪 走进普拉亚的黄昏 · 沉浸实景 →</a>
+  <a id="enterWall" href="wall.html">🖼️ 走进那一夜的照片墙 →</a>
+  <a id="enterReplay" href="http://localhost:8753/index.html">🧤 7 次扑救 · 逐球回放 →</a>
+  <div id="skipStory">跳过 ✕</div>
+  <div id="storyProg"></div>
+</div>
+
+<!-- 照片墙：在底图上叠一层，不跳页 -->
+<div id="wallOverlay">
+  <iframe id="wallFrame" title="那一夜的照片墙" allow="autoplay"></iframe>
+  <button id="wallClose" title="返回">✕ 返回</button>
+</div>
+
+<script>
+const HOME = [-23.5092, 14.9177]; // 开场落点：圣地亚哥岛 · 普拉亚（陆地，不落海）
+
+const LANDMARKS = [
+  // ⚽ 那一夜 · 对阵西班牙
+  {group:"match", hero:true, name:"国家体育场", desc:"🧤 扑出西班牙 7 球，一夜闻名世界", icon:"🧤", lng:-23.4866, lat:14.9410, z:15.5, story:"在这个岛国最重要的夜晚，门将 <b>7 次</b> 扑出西班牙的射门。全世界一下子记住了佛得角。"},
+  {group:"match", name:"对手 · 西班牙", desc:"被挡在门外的世界豪门", icon:"⚔️", lng:-3.6883, lat:40.4531, z:15.3, story:"他们刚刚挡下的，是<b>西班牙</b>——世界足坛的庞然大物。大卫与歌利亚，就在这一夜。"},
+
+  // 🌋 门将的祖国 · 佛得角
+  {group:"cv", name:"普拉亚",        desc:"首都，圣地亚哥岛",            icon:"🏙️", lng:-23.5092, lat:14.9177, z:13.2, story:"佛得角首都与第一大城，建在海边悬崖上的台地（Plateau）。半数国民住在圣地亚哥岛——这里是国家的心脏。"},
+  {group:"cv", name:"旧城",          desc:"世界遗产 · 最早的殖民城镇",    icon:"⛪", lng:-23.6008, lat:14.9155, z:14.5, story:"1462 年建城，是欧洲人在热带建的<b>第一座殖民城市</b>，曾是大西洋黑奴贸易的中转站。老炮台与石板巷至今犹在。"},
+  {group:"cv", name:"福戈火山",      desc:"2829 米活火山，至今仍喷发",    icon:"🌋", lng:-24.3431, lat:14.9489, z:12.8, story:"佛得角最高峰，至今活跃——2014 年的喷发吞掉了山脚村庄。可火山口里偏偏种着葡萄，用黑色火山土酿出红酒。"},
+  {group:"cv", name:"明德卢",        desc:"文化之都 · Cesária Évora 故乡", icon:"🎶", lng:-24.9956, lat:16.8866, z:13.4, story:"佛得角的音乐与文化之都。<b>赤脚天后 Cesária Évora</b> 从这座海港唱向世界，把佛得角的「莫尔纳」带给了全球。"},
+  {group:"cv", name:"圣玛丽亚海滩",  desc:"萨尔岛碧海金沙",              icon:"🏖️", lng:-22.9056, lat:16.5938, z:13.6, story:"萨尔岛南端的白沙海滩，绿松石色海水常年劲风，是<b>世界级风筝冲浪胜地</b>，也是佛得角旅游的门面。"},
+
+  // 🌍 散落世界的球队（侨民聚居地：佛得角海外人口比国内还多）
+  {group:"world", name:"里斯本",     desc:"葡萄牙 · 最大佛得角侨民圈",    icon:"👥", lng:-9.1393, lat:38.7223, z:13.0},
+  {group:"world", name:"鹿特丹",     desc:"荷兰 · 佛得角社区",           icon:"👥", lng:4.4777, lat:51.9244, z:13.0},
+  {group:"world", name:"巴黎",       desc:"法国 · 佛得角社区",           icon:"👥", lng:2.3522, lat:48.8566, z:12.8},
+  {group:"world", name:"波士顿",     desc:"美国 · 最大海外佛得角社区",    icon:"👥", lng:-71.0589, lat:42.3601, z:12.4},
+
+  // 📏 大小对比
+  {group:"scale", name:"北京",       desc:"整个佛得角 ≈ 北京一个城区(56 万人)", icon:"📏", lng:116.3975, lat:39.9050, z:11.5, story:"佛得角全国人口约 <b>56 万</b>——大约只等于<b>北京的一个城区</b>。就是这样一个小地方，把西班牙挡在了门外。"},
+];
+
+const GROUPS = {
+  match:"⚽ 那一夜 · 对阵西班牙",
+  cv:"🌋 门将的祖国 · 佛得角",
+  world:"🌍 散落世界的球队",
+  scale:"📏 大小对比",
+};
+
+const map = new maplibregl.Map({
+  container:'map',
+  style:'https://tiles.openfreemap.org/styles/liberty',
+  center:[-84.4006, 33.7553],   // 开场：亚特兰大上空
+  zoom:2.7,
+  pitch:0,
+  bearing:0,
+  hash:false,
+  attributionControl:false,
+  maxPitch:85,
+});
+
+map.addControl(new maplibregl.NavigationControl({visualizePitch:true}), 'bottom-right');
+map.addControl(new maplibregl.ScaleControl({maxWidth:90, unit:'metric'}), 'bottom-left');
+map.addControl(new maplibregl.AttributionControl({compact:true}), 'bottom-left');
+
+// state
+let activeIdx = -1;
+const markers = [];
+let tourTimer = null, tourStep = 0;
+let orbiting = false, orbitRAF = null;
+
+map.on('load', () => {
+  map.setProjection({type:'globe'});   // 真 3D 地球
+  add3DBuildings();
+  addTerrainSatSky();
+  buildMarkers();
+  addRouteLayers();                    // 空的发光航线图层
+  localizeLabels();                    // 地名改中文优先
+
+  // 开场：停在亚特兰大上空，浮出「让我们出发」，由用户点击起飞
+  setTimeout(()=>{
+    document.getElementById('splash').classList.add('hide');
+    document.getElementById('launchWrap').classList.add('show');
+  }, 1300);
+});
+
+function add3DBuildings(){
+  // find a label layer to insert beneath so labels stay on top
+  let labelLayer;
+  for(const l of map.getStyle().layers){
+    if(l.type==='symbol' && l.layout && l.layout['text-field']){ labelLayer = l.id; break; }
+  }
+  if(map.getLayer('building-3d')) return;
+  map.addLayer({
+    id:'building-3d',
+    source:'openmaptiles',
+    'source-layer':'building',
+    type:'fill-extrusion',
+    minzoom:13,
+    paint:{
+      'fill-extrusion-color':[
+        'interpolate',['linear'],['get','render_height'],
+        0,'#d9dbe0', 20,'#cdd0d8', 60,'#bcc0cb', 150,'#a9aebd'
+      ],
+      'fill-extrusion-height':[
+        'interpolate',['linear'],['zoom'],
+        13,0, 15.5,['coalesce',['get','render_height'],8]
+      ],
+      'fill-extrusion-base':['coalesce',['get','render_min_height'],0],
+      'fill-extrusion-opacity':0.92
+    }
+  }, labelLayer);
+}
+
+// 真实 3D 地形 + 卫星影像图层 + 天空大气
+function addTerrainSatSky(){
+  // 高程 DEM（免费、无 key）—— 让山体/火山立体化
+  if(!map.getSource('dem')){
+    map.addSource('dem',{
+      type:'raster-dem', encoding:'terrarium', tileSize:256, maxzoom:14,
+      tiles:['https://elevation-tiles-prod.s3.amazonaws.com/terrarium/{z}/{x}/{y}.png'],
+      attribution:'Terrain: Mapzen / AWS'
+    });
+    // 注意：globe + terrain 不兼容（会黑屏），地形延后到 ensureGroundMode() 落地后再开
+  }
+  // 卫星影像（ESRI World Imagery，免费）—— 故事岛屿段切入
+  if(!map.getSource('sat')){
+    map.addSource('sat',{
+      type:'raster', tileSize:256, maxzoom:19,
+      tiles:['https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'],
+      attribution:'Imagery © Esri'
+    });
+    let labelLayer;
+    for(const l of map.getStyle().layers){ if(l.type==='symbol'){ labelLayer = l.id; break; } }
+    map.addLayer({
+      id:'sat-layer', type:'raster', source:'sat',
+      layout:{visibility:'visible'},
+      paint:{'raster-opacity':0, 'raster-opacity-transition':{duration:700}}
+    }, labelLayer);
+  }
+  // 天空 / 大气渐变（拉到太空时出现地球大气感）
+  try{
+    map.setSky({
+      'sky-color':'#0b1e44', 'sky-horizon-blend':0.6,
+      'horizon-color':'#9fc0ff', 'horizon-fog-blend':0.6,
+      'fog-color':'#eaf1ff', 'fog-ground-blend':0.55,
+      'atmosphere-blend':['interpolate',['linear'],['zoom'], 0,1, 6,0.5, 10,0]
+    });
+  }catch(e){ /* 旧版本不支持 setSky，忽略 */ }
+}
+function setSat(on){
+  if(map.getLayer('sat-layer')) map.setPaintProperty('sat-layer','raster-opacity', on?1:0);
+}
+
+// 地名中文优先：有 name:zh 的显示中文，没有的退回拉丁/原文（小地名 OSM 多半没中文名）
+function localizeLabels(){
+  const expr = ['coalesce', ['get','name:zh'], ['get','name:zh-Hans'], ['get','name:latin'], ['get','name']];
+  for(const l of map.getStyle().layers){
+    if(l.type==='symbol' && l.layout && l.layout['text-field']){
+      try{ map.setLayoutProperty(l.id, 'text-field', expr); }catch(e){}
+    }
+  }
+}
+
+/* 进入「地面模式」：从真地球(globe)切回平面(mercator)并开启地形。
+   开场地球飞行用 globe（不开地形）；任何地标/故事/巡览操作都先调它，规避 globe+terrain 黑屏。切回后锁定。 */
+let groundMode=false;
+function ensureGroundMode(){
+  if(groundMode) return; groundMode=true;
+  try{ map.setProjection({type:'mercator'}); }catch(e){}
+  if(map.getSource('dem')) map.setTerrain({source:'dem', exaggeration:1.35});
+  const lw=document.getElementById('launchWrap'); if(lw) lw.classList.remove('show');
+}
+
+function buildMarkers(){
+  const list = document.getElementById('list');
+  let lastGroup = null;
+  LANDMARKS.forEach((lm, i)=>{
+    // map marker
+    const el = document.createElement('div');
+    el.className = 'mk ' + lm.group + (lm.hero ? ' hero' : '');
+    el.innerHTML = `<span>${lm.icon}</span>`;
+    const popup = new maplibregl.Popup({offset:24, closeButton:false})
+      .setHTML(`<div class="pop-nm">${lm.name}</div><div class="pop-ds">${lm.desc}</div>`
+        + (lm.story ? `<div class="pop-story">${lm.story}</div>` : ''));
+    const m = new maplibregl.Marker({element:el, anchor:'bottom'})
+      .setLngLat([lm.lng,lm.lat]).setPopup(popup).addTo(map);
+    el.addEventListener('click',(e)=>{ e.stopPropagation(); stopTour(); flyTo(i); });
+    markers.push({m, el});
+
+    // section header when group changes
+    if(lm.group !== lastGroup){
+      const h = document.createElement('div');
+      h.className = 'sb-section ' + lm.group;
+      h.textContent = GROUPS[lm.group] || lm.group;
+      list.appendChild(h);
+      lastGroup = lm.group;
+    }
+
+    // sidebar row
+    const row = document.createElement('div');
+    row.className = 'lm' + (lm.hero ? ' hero' : '');
+    row.dataset.idx=i; row.dataset.name=lm.name.toLowerCase();
+    row.innerHTML = `<div class="ico">${lm.icon}</div>
+      <div class="meta"><div class="nm">${lm.name}</div><div class="ds">${lm.desc}</div></div>`;
+    row.addEventListener('click',()=>{ stopTour(); flyTo(i); });
+    list.appendChild(row);
+  });
+}
+
+function flyTo(i, opts={}){
+  ensureGroundMode();
+  activeIdx = i;
+  const lm = LANDMARKS[i];
+  // 画面字幕：地标名 + 介绍
+  const pc = document.getElementById('placeCap');
+  const txt = lm.story || lm.desc || '';
+  pc.innerHTML = '<div class="pc-nm">'+lm.name+'</div>' + (txt ? '<div class="pc-ds">'+txt+'</div>' : '');
+  pc.classList.add('show');
+  clearTimeout(pc._t); pc._t = setTimeout(()=> pc.classList.remove('show'), 8000);
+  // highlight
+  document.querySelectorAll('.lm').forEach(r=> r.classList.toggle('active', +r.dataset.idx===i));
+  markers.forEach((mk,j)=> mk.el.classList.toggle('hot', j===i));
+  const row = document.querySelector(`.lm[data-idx="${i}"]`);
+  if(row) row.scrollIntoView({block:'nearest',behavior:'smooth'});
+
+  map.flyTo({
+    center:[lm.lng, lm.lat],
+    zoom: lm.z,
+    pitch: 62,
+    bearing: opts.bearing!==undefined ? opts.bearing : (Math.random()*120-60),
+    duration: opts.duration || 3200,
+    essential:true,
+    curve:1.5,
+  });
+}
+
+/* ---- Places toggle ---- */
+const sidebar = document.getElementById('sidebar');
+const btnPlaces = document.getElementById('btnPlaces');
+btnPlaces.addEventListener('click', ()=>{
+  sidebar.classList.toggle('collapsed');
+  btnPlaces.classList.toggle('on', !sidebar.classList.contains('collapsed'));
+});
+
+/* ---- Search ---- */
+document.getElementById('search').addEventListener('input', e=>{
+  const q = e.target.value.trim().toLowerCase();
+  document.querySelectorAll('.lm').forEach(r=>{
+    r.style.display = r.dataset.name.includes(q) ? '' : 'none';
+  });
+  // hide a section header when none of its rows are visible
+  document.querySelectorAll('.sb-section').forEach(h=>{
+    let any=false, n=h.nextElementSibling;
+    while(n && n.classList.contains('lm')){ if(n.style.display!=='none'){any=true;break;} n=n.nextElementSibling; }
+    h.style.display = any ? '' : 'none';
+  });
+});
+
+/* ---- Auto Tour ---- */
+const btnTour = document.getElementById('btnTour');
+function startTour(){
+  stopOrbit();
+  btnTour.classList.add('on');
+  tourStep = (activeIdx>=0 ? activeIdx : -1);
+  const next = ()=>{
+    tourStep = (tourStep+1) % LANDMARKS.length;
+    flyTo(tourStep, {duration:3600, bearing: (tourStep*47)%360 - 180});
+  };
+  next();
+  tourTimer = setInterval(next, 5200);
+}
+function stopTour(){
+  if(tourTimer){ clearInterval(tourTimer); tourTimer=null; }
+  btnTour.classList.remove('on');
+}
+btnTour.addEventListener('click', ()=> tourTimer ? stopTour() : startTour());
+
+/* ---- Orbit ---- */
+const btnOrbit = document.getElementById('btnOrbit');
+function startOrbit(){
+  ensureGroundMode();
+  stopTour();
+  orbiting = true; btnOrbit.classList.add('on');
+  if(map.getPitch() < 40) map.easeTo({pitch:62, duration:800});
+  const step = ()=>{
+    if(!orbiting) return;
+    map.setBearing(map.getBearing() + 0.25);
+    orbitRAF = requestAnimationFrame(step);
+  };
+  step();
+}
+function stopOrbit(){
+  orbiting=false; btnOrbit.classList.remove('on');
+  if(orbitRAF) cancelAnimationFrame(orbitRAF);
+}
+btnOrbit.addEventListener('click', ()=> orbiting ? stopOrbit() : startOrbit());
+
+/* ---- Top View ---- */
+document.getElementById('btnTop').addEventListener('click', ()=>{
+  ensureGroundMode();
+  stopTour(); stopOrbit();
+  activeIdx=-1;
+  document.querySelectorAll('.lm').forEach(r=> r.classList.remove('active'));
+  markers.forEach(mk=> mk.el.classList.remove('hot'));
+  // 在当前所在位置压平为俯视，而非跳回固定城市
+  const z = Math.min(map.getZoom(), 12.5);
+  map.flyTo({center:map.getCenter(), zoom:z, pitch:0, bearing:0, duration:1800, essential:true});
+});
+
+/* ---- 故事模式：一镜到底 ---- */
+// 佛得角关键坐标
+const CV = {
+  stadium:[-23.4866,14.9410], islands:[-24.05,15.85], praia:[-23.5092,14.9177],
+  fogo:[-24.3431,14.9489], mindelo:[-24.9956,16.8866], sal:[-22.9056,16.5938]
+};
+const STORY = [
+  {cam:{center:CV.stadium, zoom:15.8, pitch:66, bearing:-25, duration:3800},               hold:4200,
+   cap:'一个 40 岁的门将，凭一己之力，<br>守住了 7 次打门，<br>让全世界知道了他的故事，认识了他的国家。'},
+  {cam:{center:CV.stadium, zoom:16.4, pitch:72, bearing:18, duration:3200},                hold:7000, fx:'saves', replay:true,
+   cap:'佛得角的门将，把球挡了出去。<b>一次，两次……第七次。</b> 🧤'},
+  {cam:{center:CV.stadium, zoom:16.2, pitch:62, bearing:-52, duration:4200},                hold:3600,
+   cap:'可这个人，25 岁才踢上职业，<br>15 年辗转低级联赛，身价只有 5 万欧。<br>40 岁的他，等来了人生<b>最后一舞</b>。'},
+  {cam:{center:CV.stadium, zoom:16.5, pitch:68, bearing:26, duration:3800},                 hold:3800,
+   cap:'赛后他泪流满面。最大的遗憾是——<br>妈妈没能到现场，<br>她凑不齐办签证的 <b>15,000 美元</b>。'},
+  {cam:{center:[-30,18], zoom:2.4, pitch:0, bearing:0, duration:5200},                      hold:1600, flash:true,
+   cap:'全世界一下子记住了这个名字。<br>可是——<b>佛得角，到底在哪？</b>'},
+  {cam:{center:CV.islands, zoom:6.9, pitch:38, bearing:0, duration:4600},                   hold:1900, sat:true, flash:true,
+   stat:{num:10, label:'座火山岛 · 大西洋'},
+   cap:'西非外海，大西洋上的 <b>10 座火山岛</b>。'},
+  {cam:{center:CV.islands, zoom:7.4, pitch:50, bearing:25, duration:3600},                  hold:1900, sat:true,
+   stat:{num:560000, fmt:true, label:'人口 · 1975 年独立'},
+   cap:'人口约 <b>56 万</b>，1975 年才独立。<br>一个你也许从没留意过的国家。'},
+  {cam:{center:CV.praia, zoom:13, pitch:60, bearing:-15, duration:4200},                    hold:4200, sat:true, enter:true,
+   cap:'首都 <b>普拉亚</b>，门将长大的地方。<br>想不想，走进去看看？'},
+  {cam:{center:CV.fogo, zoom:13, pitch:75, bearing:35, duration:4600},                      hold:1900, sat:true,
+   stat:{num:2829, label:'海拔', suffix:' m'},
+   cap:'<b>福戈火山</b>，2829 米，至今仍在喷发。'},
+  {cam:{center:CV.mindelo, zoom:13.4, pitch:58, bearing:-20, duration:4200},                hold:2100, sat:true,
+   cap:'<b>明德卢</b>——"赤脚天后" Cesária Évora 的故乡，<br>莫尔纳之声从这里飘向世界。'},
+  {cam:{center:CV.sal, zoom:13.6, pitch:54, bearing:10, duration:3600},                     hold:1500, sat:true,
+   cap:'萨尔岛的碧海金沙。这，就是佛得角。'},
+  {cam:{center:[-32,30], zoom:2.6, pitch:0, bearing:0, duration:4800},                       hold:3200, flash:true,
+   cap:'但佛得角的海外侨民，<b>比国内还多</b>。<br>葡萄牙、荷兰、法国、美国……<br>这支国家队，是全世界「寄」回来的。'},
+  {cam:{center:CV.stadium, zoom:15.9, pitch:68, bearing:-25, duration:4600},                hold:3600, flash:true,
+   cap:'一个门将的七次扑救，<br>让全世界记住了一个国家。'},
+  {cam:{center:CV.stadium, zoom:14.8, pitch:46, bearing:-32, duration:5400},                hold:6000, wall:true,
+   cap:'舞台只有 90 分钟，他却准备了 40 年。<br><b>我喜欢他的故事。</b>'},
+];
+
+const cinema = document.getElementById('cinema');
+const cap = document.getElementById('caption');
+const storyProg = document.getElementById('storyProg');
+const btnStory = document.getElementById('btnStory');
+const MAP_HANDLERS = ['scrollZoom','boxZoom','dragRotate','dragPan','keyboard','doubleClickZoom','touchZoomRotate'];
+let storyOn = false, storyTimer = null;
+// 预加载每拍旁白（龙天 · 磁性男声）
+const audios = STORY.map((_, i)=>{ const a = new Audio('audio/'+String(i+1).padStart(2,'0')+'.mp3'); a.preload='auto'; return a; });
+let curAudio = null;
+
+function startStory(){
+  if(storyOn) return;
+  ensureGroundMode();
+  stopTour(); stopOrbit();
+  storyOn = true;
+  btnStory.classList.remove('glow');
+  document.body.classList.add('cinema');
+  cinema.classList.add('on');
+  MAP_HANDLERS.forEach(h=> map[h] && map[h].disable());
+  runStep(0);
+}
+function runStep(i){
+  if(!storyOn) return;
+  if(i >= STORY.length){ setTimeout(endStory, 400); return; }
+  const s = STORY[i];
+  storyProg.style.width = ((i)/(STORY.length-1)*100) + '%';
+  setSat(!!s.sat);                          // 卫星影像切换
+  document.getElementById('enterHome').classList.toggle('show', !!s.enter); // 「走进家乡」提示
+  document.getElementById('enterWall').classList.toggle('show', !!s.wall); // 「照片墙」提示
+  document.getElementById('enterReplay').classList.toggle('show', !!s.replay); // 「7次扑救回放」提示
+  if(s.flash) flashDip();                   // 段落转场闪黑
+  cap.classList.remove('show');             // 先淡出上一句
+  setTimeout(()=>{ if(!storyOn) return; cap.innerHTML = s.cap; cap.classList.add('show'); }, 260);
+  if(s.stat) setTimeout(()=>{ if(storyOn) showStat(s.stat); }, 700);
+  if(s.fx==='saves') setTimeout(()=>{ if(storyOn) playSaves(); }, 900);
+  map.flyTo({...s.cam, essential:true, curve:1.5});
+
+  // 节奏：旁白 + 相机动画 都结束后，再进下一拍（字幕与语音同步）
+  let camDone=false, audDone=false, advanced=false;
+  const advance=()=>{ if(advanced || !storyOn || !camDone || !audDone) return; advanced=true;
+    storyTimer = setTimeout(()=> runStep(i+1), 600); };
+  setTimeout(()=>{ camDone=true; advance(); }, s.cam.duration + 200);
+  const a = audios[i]; curAudio = a;
+  if(a){
+    try{ a.pause(); a.currentTime = 0; }catch(e){}
+    a.onended = ()=>{ audDone=true; advance(); };
+    a.onerror = ()=>{ audDone=true; advance(); };
+    const p = a.play();
+    if(p && p.catch) p.catch(()=>{ audDone=true; advance(); });   // 自动播放被拦/加载失败也不卡住
+    setTimeout(()=>{ if(!audDone){ audDone=true; advance(); } }, s.cam.duration + 18000); // 兜底
+  } else { audDone=true; advance(); }
+}
+function endStory(){
+  if(!storyOn) return;
+  storyOn = false;
+  clearTimeout(storyTimer);
+  if(curAudio){ try{ curAudio.pause(); }catch(e){} curAudio=null; }   // 停旁白
+  storyProg.style.width = '100%';
+  cap.classList.remove('show');
+  cinema.classList.remove('on');
+  document.body.classList.remove('cinema');
+  document.getElementById('statwrap').classList.remove('show');
+  document.getElementById('saves').classList.remove('show');
+  document.getElementById('enterHome').classList.remove('show');
+  document.getElementById('enterWall').classList.remove('show');
+  document.getElementById('enterReplay').classList.remove('show');
+  setSat(false);
+  MAP_HANDLERS.forEach(h=> map[h] && map[h].enable());
+  setTimeout(()=> storyProg.style.width = '0%', 600);
+}
+
+/* 段落转场：快速闪黑 */
+function flashDip(){
+  const d = document.getElementById('dip');
+  d.classList.add('on');
+  setTimeout(()=> d.classList.remove('on'), 430);
+}
+
+/* 数字飞入 + 滚动计数 */
+function showStat(st){
+  const wrap = document.getElementById('statwrap');
+  const n = document.getElementById('statnum');
+  const l = document.getElementById('statlabel');
+  l.textContent = st.label || '';
+  wrap.classList.add('show');
+  const target = st.num, dur = 1100, t0 = performance.now();
+  const fmt = v => (st.fmt ? v.toLocaleString('en-US') : String(v)) + (st.suffix || '');
+  function tick(now){
+    if(!storyOn){ return; }
+    const p = Math.min(1, (now - t0) / dur);
+    const v = Math.floor(target * (1 - Math.pow(1 - p, 3)));
+    n.textContent = fmt(v);
+    if(p < 1) requestAnimationFrame(tick); else n.textContent = fmt(target);
+  }
+  requestAnimationFrame(tick);
+  clearTimeout(wrap._t);
+  wrap._t = setTimeout(()=> wrap.classList.remove('show'), st.holdMs || 2700);
+}
+
+/* 七连扑：7 条射门飞向球门被一次次挡飞 + 计数器 */
+function playSaves(){
+  const box = document.getElementById('saves');
+  box.innerHTML = '';
+  box.classList.add('show');
+  const W = box.clientWidth, H = box.clientHeight;
+  const gx = W * 0.5, gy = H * 0.46;              // 球门点（屏幕中偏上）
+  const goal = document.createElement('div');
+  goal.className = 'goal'; goal.style.left = gx+'px'; goal.style.top = gy+'px';
+  box.appendChild(goal);
+  const counter = document.createElement('div');
+  counter.className = 'saveCount'; counter.textContent = '🧤 0 / 7';
+  box.appendChild(counter);
+  let saved = 0;
+  const N = 7, R = Math.max(W,H) * 0.62;
+  for(let i=0;i<N;i++){
+    const ang = -Math.PI/2 + (i - (N-1)/2) * 0.40;     // 从上方扇形飞来
+    const sx = gx + Math.cos(ang) * R;
+    const sy = gy + Math.sin(ang) * R;
+    const ball = document.createElement('div');
+    ball.className = 'ball';
+    ball.style.transform = `translate(${sx}px,${sy}px)`;
+    box.appendChild(ball);
+    const delay = 350 + i * 300;
+    setTimeout(()=>{ if(!storyOn) return;
+      ball.style.transition = 'transform .30s cubic-bezier(.45,0,.9,.5)';
+      ball.style.transform = `translate(${gx}px,${gy}px)`;
+    }, delay);
+    setTimeout(()=>{ if(!storyOn) return;
+      const da = ang + Math.PI + (i % 2 ? 0.6 : -0.6);   // 被挡飞的反向
+      const dx = gx + Math.cos(da) * W * 0.45;
+      const dy = gy + Math.sin(da) * H * 0.45;
+      ball.style.transition = 'transform .5s ease-out, opacity .5s';
+      ball.style.transform = `translate(${dx}px,${dy}px)`;
+      ball.style.opacity = '0';
+      saved++; counter.textContent = `🧤 ${saved} / 7`;
+      counter.classList.remove('pop'); void counter.offsetWidth; counter.classList.add('pop');
+      const f = document.createElement('div');
+      f.className = 'saveflash'; f.style.left = gx+'px'; f.style.top = gy+'px';
+      box.appendChild(f); setTimeout(()=> f.remove(), 480);
+    }, delay + 300);
+  }
+  setTimeout(()=>{ box.classList.remove('show'); setTimeout(()=>{ if(box) box.innerHTML=''; }, 600); }, 350 + N*300 + 1100);
+}
+btnStory.addEventListener('click', startStory);
+document.getElementById('skipStory').addEventListener('click', endStory);
+document.addEventListener('keydown', e=>{ if(e.key==='Escape' && storyOn) endStory(); });
+
+/* ---- 照片墙浮层：在底图上叠一层，不跳页 ---- */
+const wallOverlay = document.getElementById('wallOverlay');
+const wallFrame = document.getElementById('wallFrame');
+function openWall(){
+  stopTour(); stopOrbit(); endStory();              // 收起底图上的自动动画/电影模式
+  if(wallFrame.src.indexOf('wall.html') === -1) wallFrame.src = 'wall.html?embed=1';
+  wallOverlay.classList.add('open');
+}
+function closeWall(){
+  wallOverlay.classList.remove('open');
+  setTimeout(()=>{ if(!wallOverlay.classList.contains('open')) wallFrame.src = 'about:blank'; }, 500); // 释放 WebGL
+}
+// 拦截原来的跳转链接，改为开浮层
+['btnWall','enterWall'].forEach(id=>{
+  document.getElementById(id).addEventListener('click', e=>{ e.preventDefault(); openWall(); });
+});
+document.getElementById('wallClose').addEventListener('click', closeWall);
+document.addEventListener('keydown', e=>{ if(e.key==='Escape' && wallOverlay.classList.contains('open')) closeWall(); });
+// 子页面（wall.html）里点「返回」时通知父页关闭
+addEventListener('message', e=>{ if(e.data==='wall-close') closeWall(); });
+
+/* ---- 开场：亚特兰大出发 · 发光大圆航线飞往佛得角 ---- */
+const START=[-84.4006, 33.7553];   // 亚特兰大 · 奔驰体育场
+function greatCircle(a,b,n){          // 球面大圆插值，返回 [lng,lat] 点列
+  const R=Math.PI/180, D=180/Math.PI;
+  const lo1=a[0]*R,la1=a[1]*R,lo2=b[0]*R,la2=b[1]*R;
+  const A=[Math.cos(la1)*Math.cos(lo1),Math.cos(la1)*Math.sin(lo1),Math.sin(la1)];
+  const B=[Math.cos(la2)*Math.cos(lo2),Math.cos(la2)*Math.sin(lo2),Math.sin(la2)];
+  let dot=A[0]*B[0]+A[1]*B[1]+A[2]*B[2]; dot=Math.min(1,Math.max(-1,dot));
+  const d=Math.acos(dot), sd=Math.sin(d)||1e-6, pts=[];
+  for(let i=0;i<=n;i++){ const f=i/n, s1=Math.sin((1-f)*d)/sd, s2=Math.sin(f*d)/sd;
+    const x=s1*A[0]+s2*B[0], y=s1*A[1]+s2*B[1], z=s1*A[2]+s2*B[2];
+    pts.push([Math.atan2(y,x)*D, Math.atan2(z,Math.hypot(x,y))*D]); }
+  return pts;
+}
+const ROUTE = greatCircle(START, HOME, 180);
+function haversineKm(a,b){ const R=6371,r=Math.PI/180; const dLa=(b[1]-a[1])*r,dLo=(b[0]-a[0])*r,la1=a[1]*r,la2=b[1]*r;
+  const h=Math.sin(dLa/2)**2+Math.cos(la1)*Math.cos(la2)*Math.sin(dLo/2)**2; return 2*R*Math.asin(Math.sqrt(h)); }
+const TOTAL_KM = Math.round(haversineKm(START, HOME));   // 亚特兰大→佛得角 大圆距离 ≈ 6,000 km
+const TOTAL_MIN = Math.round(TOTAL_KM/900*60);             // 按巡航 900km/h 估算飞行时间
+function addRouteLayers(){
+  map.addSource('route',{type:'geojson',data:{type:'Feature',geometry:{type:'LineString',coordinates:[]}}});
+  map.addSource('routeHead',{type:'geojson',data:{type:'Feature',geometry:{type:'Point',coordinates:START}}});
+  map.addLayer({id:'route-glow',type:'line',source:'route',layout:{'line-cap':'round','line-join':'round'},
+    paint:{'line-color':'#7bdcff','line-width':10,'line-blur':14,'line-opacity':.5}});
+  map.addLayer({id:'route-line',type:'line',source:'route',layout:{'line-cap':'round','line-join':'round'},
+    paint:{'line-color':'#eaffff','line-width':2.6,'line-opacity':.95}});
+  map.addLayer({id:'route-head',type:'circle',source:'routeHead',
+    paint:{'circle-radius':5.5,'circle-color':'#fff','circle-blur':.6,'circle-stroke-color':'#7bdcff','circle-stroke-width':3,'circle-stroke-opacity':.85}});
+}
+let launched=false;
+function launch(){
+  if(launched) return; launched=true;
+  if(!map.getSource('route')) addRouteLayers();   // 保护：航线图层未就绪时补建
+  document.getElementById('launchWrap').classList.remove('show');
+  document.getElementById('flightHud').classList.add('show');
+  const mid=ROUTE[Math.floor(ROUTE.length*0.5)];
+  map.easeTo({center:mid, zoom:1.85, pitch:0, bearing:0, duration:2600, essential:true});      // 先拉远看全航线
+  setTimeout(()=> map.flyTo({center:HOME, zoom:8.2, pitch:50, bearing:-12, duration:4800, essential:true, curve:1.45}), 2500); // 再俯冲到圣地亚哥岛
+  setTimeout(ensureGroundMode, 7600);   // 落地后切回平面+开地形，之后地标/故事正常
+  const total=7200, t0=performance.now();
+  (function step(now){
+    const p=Math.min(1,(now-t0)/total), k=Math.floor(p*(ROUTE.length-1));
+    map.getSource('route').setData({type:'Feature',geometry:{type:'LineString',coordinates:ROUTE.slice(0,k+1)}});
+    map.getSource('routeHead').setData({type:'Feature',geometry:{type:'Point',coordinates:ROUTE[k]}});
+    // 仪表：距离/时间随进度慢慢爬升
+    const dist=Math.round(TOTAL_KM*p), mins=Math.round(TOTAL_MIN*p);
+    document.getElementById('fhDist').textContent = dist.toLocaleString('en-US');
+    document.getElementById('fhTime').textContent = Math.floor(mins/60)+'h '+String(mins%60).padStart(2,'0')+'m';
+    if(p<1) requestAnimationFrame(step);
+    else { setTimeout(fadeRoute,1400); setTimeout(()=>document.getElementById('flightHud').classList.remove('show'), 3000); }
+  })(performance.now());
+}
+function fadeRoute(){
+  let o=1; (function f(){ o-=0.035;
+    if(o<=0){ ['route-glow','route-line','route-head'].forEach(id=> map.getLayer(id)&&map.setLayoutProperty(id,'visibility','none')); return; }
+    map.setPaintProperty('route-glow','line-opacity',o*0.5);
+    map.setPaintProperty('route-line','line-opacity',o*0.95);
+    map.setPaintProperty('route-head','circle-opacity',o);
+    map.setPaintProperty('route-head','circle-stroke-opacity',o*0.85);
+    requestAnimationFrame(f);
+  })();
+}
+document.getElementById('launch').addEventListener('click', launch);
+
+// stop auto-modes on manual interaction
+['dragstart','wheel'].forEach(ev=> map.on(ev, ()=>{ stopTour(); /* keep orbit only via button */ }));
+</script>
+</body>
+</html>

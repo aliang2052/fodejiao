@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>佛得角的英雄 · 沃齐尼亚 七次神扑</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700;800&family=Noto+Serif+SC:wght@400;600;700;900&family=Noto+Sans+SC:wght@400;500;700;900&family=Oswald:wght@400;500;600;700&display=swap" rel="stylesheet" />
+<link rel="stylesheet" href="style.css?b=15" />
+<!-- Three.js (ES modules) -->
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+  }
+}
+</script>
+</head>
+<body>
+
+<!-- 3D scene renders here -->
+<canvas id="scene"></canvas>
+
+<!-- cinematic film treatment -->
+<div class="grain"></div>
+<div class="vignette"></div>
+<div class="bars"><span></span><span></span></div>
+
+<!-- ============ RPG HUD ============ -->
+<div class="hud" id="hud">
+
+  <!-- quest tracker (top-right) -->
+  <aside class="quest" id="quest">
+    <div class="quest__crest">✦</div>
+    <div class="quest__head">零封任务</div>
+    <div class="quest__obj">别让西班牙进球 —— 守住零封</div>
+    <div class="quest__bar"><span class="quest__fill" id="questFill"></span></div>
+    <div class="quest__row">
+      <span class="quest__count"><b id="saveNum">0</b> / 7 次神扑</span>
+      <span class="quest__time" id="questTime">全场 90:00</span>
+    </div>
+  </aside>
+
+  <!-- compass / minimap (bottom-left) -->
+  <div class="compass" id="compass">
+    <div class="compass__ring">
+      <span class="compass__n">北</span>
+      <span class="compass__needle" id="needle"></span>
+      <span class="compass__min" id="compMin">00'</span>
+    </div>
+    <div class="compass__place">亚特兰大球场</div>
+    <div class="compass__zone">客 场 · 夜 战</div>
+  </div>
+
+  <!-- shooter nameplate -->
+  <div class="plate" id="plate">
+    <div class="plate__threat" id="plateThreat">⮞ 威胁 ⮜</div>
+    <div class="plate__body">
+      <span class="plate__mask">⚔</span>
+      <span class="plate__name" id="plateName"></span>
+      <span class="plate__role" id="plateRole">禁区外冷射</span>
+    </div>
+  </div>
+
+  <!-- reward popup -->
+  <div class="reward" id="reward">
+    <div class="reward__rays"></div>
+    <div class="reward__plus">+1</div>
+    <div class="reward__label" id="rewardLabel">神扑</div>
+  </div>
+
+  <!-- camera distance slider -->
+  <div class="cam-slider">
+    <span class="cam-slider__label">🔭</span>
+    <input class="cam-slider__range" id="camDist" type="range" min="3" max="16" step="0.1" value="4.8" />
+  </div>
+
+  <!-- action prompts -->
+  <div class="prompts" id="prompts">
+    <button class="prompt" id="btnA"><span class="glyph glyph--a">A</span> 连播七扑</button>
+    <button class="prompt" id="btnPrev"><span class="glyph glyph--lb">LB</span> 上一扑</button>
+    <button class="prompt" id="btnNext"><span class="glyph glyph--rb">RB</span> 下一扑</button>
+  </div>
+
+  <!-- loading -->
+  <div class="loading" id="loading">加载 3D 球场…</div>
+</div>
+
+<!-- title -->
+<div class="title" id="title">
+  <div class="title__plate">
+    <div class="title__kicker">门 神 之 夜 · 客 场 亚 特 兰 大</div>
+    <h1 class="title__main">佛得角的英雄</h1>
+    <div class="title__sub">门 神 沃 齐 尼 亚</div>
+    <div class="title__line">七次神扑 · 逼平夺冠热门西班牙</div>
+    <button class="begin" id="beginBtn"><span class="glyph glyph--a">A</span> 开始观看</button>
+    <div class="title__hint">实时 3D · 鼠标拖动可转视角</div>
+  </div>
+</div>
+
+<!-- quest complete -->
+<div class="complete hide" id="complete">
+  <div class="complete__ribbon">比 赛 结 束</div>
+  <h2 class="complete__main">零 封 达 成</h2>
+  <div class="complete__score">佛得角&nbsp;&nbsp;0 – 0&nbsp;&nbsp;西班牙</div>
+  <div class="complete__rewards">
+    <span>★ 7 / 7 神扑</span><span>★ 全场最佳</span><span>★ 队史一分</span>
+  </div>
+  <button class="begin begin--again" id="againBtn"><span class="glyph glyph--a">A</span> 再看一遍</button>
+</div>
+
+<script type="module" src="app.js?b=22"></script>
+</body>
+</html>

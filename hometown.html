@@ -1,0 +1,351 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="utf-8"/>
+<title>门将的家乡 · 佛得角</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no"/>
+<style>
+  *{margin:0;padding:0;box-sizing:border-box}
+  html,body{height:100%;overflow:hidden;background:#070a16;
+    font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Segoe UI",sans-serif;color:#fff;cursor:grab}
+  body.dragging{cursor:grabbing}
+  #c{position:fixed;inset:0;display:block}
+
+  /* 电影遮幅 + 暗角 */
+  .bar{position:fixed;left:0;right:0;height:7.5vh;background:#000;z-index:6;pointer-events:none}
+  .bar.t{top:0} .bar.b{bottom:0}
+  #vig{position:fixed;inset:0;z-index:5;pointer-events:none;
+    box-shadow:inset 0 0 320px 70px rgba(0,0,0,.6)}
+
+  /* 标题卡 */
+  #title{position:fixed;left:0;right:0;top:34%;z-index:7;text-align:center;pointer-events:none;
+    opacity:0;transition:opacity 1.2s ease,transform 1.2s ease;transform:translateY(12px)}
+  #title.show{opacity:1;transform:translateY(0)}
+  #title .k{font-size:12px;letter-spacing:.45em;color:rgba(255,210,140,.9);text-transform:uppercase;margin-bottom:14px}
+  #title h1{font-size:clamp(34px,6vw,72px);font-weight:850;letter-spacing:.04em;
+    text-shadow:0 4px 40px rgba(0,0,0,.7)}
+  #title p{margin-top:12px;font-size:clamp(13px,1.6vw,18px);color:#dfe6f5;font-weight:500;
+    text-shadow:0 2px 18px rgba(0,0,0,.8)}
+
+  /* 返回按钮 */
+  #back{position:fixed;left:20px;top:calc(7.5vh + 16px);z-index:8;display:flex;align-items:center;gap:8px;
+    padding:9px 16px;border-radius:999px;font-size:13px;font-weight:600;color:#fff;cursor:pointer;
+    background:rgba(10,14,26,.55);border:1px solid rgba(255,255,255,.18);backdrop-filter:blur(10px);
+    text-decoration:none;transition:background .15s}
+  #back:hover{background:rgba(10,14,26,.85)}
+
+  /* 提示 */
+  #hint{position:fixed;left:0;right:0;bottom:calc(7.5vh + 18px);z-index:7;text-align:center;
+    font-size:12.5px;color:rgba(255,255,255,.62);pointer-events:none;
+    text-shadow:0 2px 12px rgba(0,0,0,.8);opacity:0;transition:opacity 1s;animation:none}
+  #hint.show{opacity:1}
+  #hint b{color:#ffd9a0}
+
+  /* 加载 */
+  #load{position:fixed;inset:0;z-index:20;display:flex;flex-direction:column;align-items:center;justify-content:center;
+    gap:16px;background:radial-gradient(120% 120% at 50% 35%,#16233f,#070a16 75%);transition:opacity .9s}
+  #load.hide{opacity:0;pointer-events:none}
+  #load .t{font-size:24px;font-weight:800;letter-spacing:.5px;
+    background:linear-gradient(90deg,#ffd089,#ff9a6b);-webkit-background-clip:text;background-clip:text;color:transparent}
+  #load .s{font-size:12.5px;color:#8d97ab}
+  .sp{width:28px;height:28px;border-radius:50%;border:3px solid rgba(255,255,255,.14);border-top-color:#ffb070;
+    animation:sp .8s linear infinite}
+  @keyframes sp{to{transform:rotate(360deg)}}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="vig"></div>
+<div class="bar t"></div><div class="bar b"></div>
+
+<a id="back" href="index.html">← 返回</a>
+<div id="title"><div class="k">🇨🇻 CABO VERDE</div><h1>门将的家乡</h1><p>大西洋上的火山群岛 · 普拉亚海岸的黄昏</p></div>
+<div id="hint">拖动环顾四周 &nbsp;·&nbsp; 这里,是故事飞抵的地面</div>
+
+<div id="load"><div class="t">门将的家乡</div><div class="sp"></div><div class="s">正在生成佛得角海岸…</div></div>
+
+<script type="importmap">
+{
+  "imports":{
+    "three":"./vendor/three.module.min.js",
+    "three/addons/":"./vendor/jsm/"
+  }
+}
+</script>
+<script type="module">
+import * as THREE from 'three';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+
+const canvas = document.getElementById('c');
+const renderer = new THREE.WebGLRenderer({canvas, antialias:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setSize(innerWidth, innerHeight);
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.05;
+
+const scene = new THREE.Scene();
+const HORIZON = new THREE.Color(0x35476e);
+scene.fog = new THREE.FogExp2(0x33455f, 0.0052);
+
+const camera = new THREE.PerspectiveCamera(62, innerWidth/innerHeight, 0.1, 900);
+
+/* ---------- 工具 ---------- */
+function groundH(z){ if(z<=0) return 0; const t=Math.min(z/62,1); return Math.pow(t,1.18)*9.5; }
+function rnd(a,b){ return a + Math.random()*(b-a); }
+function glowTex(c1='rgba(255,225,170,1)', c2='rgba(255,180,90,0)'){
+  const s=128, cv=document.createElement('canvas'); cv.width=cv.height=s;
+  const g=cv.getContext('2d'); const rg=g.createRadialGradient(s/2,s/2,0,s/2,s/2,s/2);
+  rg.addColorStop(0,c1); rg.addColorStop(.4,c1.replace(/1\)$/,'.55)')); rg.addColorStop(1,c2);
+  g.fillStyle=rg; g.fillRect(0,0,s,s);
+  const t=new THREE.CanvasTexture(cv); t.colorSpace=THREE.SRGBColorSpace; return t;
+}
+const GLOW_WARM = glowTex('rgba(255,214,150,1)','rgba(255,170,80,0)');
+const GLOW_MOON = glowTex('rgba(208,224,255,1)','rgba(150,180,255,0)');
+const GLOW_EMBER= glowTex('rgba(255,140,70,1)','rgba(255,60,20,0)');
+function addGlow(tex, x,y,z, scale, opacity=1){
+  const m=new THREE.SpriteMaterial({map:tex, blending:THREE.AdditiveBlending, transparent:true,
+    depthWrite:false, opacity, toneMapped:false});
+  const sp=new THREE.Sprite(m); sp.position.set(x,y,z); sp.scale.set(scale,scale,1); scene.add(sp); return sp;
+}
+
+/* ---------- 天空 ---------- */
+{
+  const sky = new THREE.Mesh(
+    new THREE.SphereGeometry(700, 32, 16),
+    new THREE.ShaderMaterial({
+      side:THREE.BackSide, depthWrite:false,
+      uniforms:{ top:{value:new THREE.Color(0x0a1430)}, mid:{value:new THREE.Color(0x24386b)},
+        hor:{value:new THREE.Color(0xc9774a)}, sunDir:{value:new THREE.Vector3(-0.13,0.05,-1).normalize()} },
+      vertexShader:`varying vec3 vP; void main(){ vP=normalize(position); gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }`,
+      fragmentShader:`varying vec3 vP; uniform vec3 top,mid,hor,sunDir;
+        void main(){ float h=clamp(vP.y*1.0+0.04,-0.2,1.0);
+          vec3 col = h<0.0 ? mix(hor,mid,smoothstep(-0.2,0.0,h)) : mix(mix(mid,top,smoothstep(0.0,0.55,h)), top, smoothstep(0.45,1.0,h));
+          float sun = pow(max(dot(vP,sunDir),0.0), 8.0);
+          col += hor*sun*0.9; float glowb=pow(max(dot(vP,sunDir),0.0),2.0); col+=vec3(0.9,0.5,0.3)*glowb*0.25;
+          gl_FragColor=vec4(col,1.0);} `
+    })
+  );
+  scene.add(sky);
+}
+/* 星星 */
+{
+  const N=520, g=new THREE.BufferGeometry(), p=new Float32Array(N*3);
+  for(let i=0;i<N;i++){ const r=600, u=Math.random(), v=Math.random()*0.5+0.5;
+    const th=u*Math.PI*2, ph=Math.acos(v); p[i*3]=r*Math.sin(ph)*Math.cos(th); p[i*3+1]=r*Math.cos(ph)*0.9+40; p[i*3+2]=r*Math.sin(ph)*Math.sin(th); }
+  g.setAttribute('position', new THREE.BufferAttribute(p,3));
+  scene.add(new THREE.Points(g, new THREE.PointsMaterial({color:0xcdd6ff, size:1.5, sizeAttenuation:false, transparent:true, opacity:.9, depthWrite:false})));
+}
+/* 月亮 + 倒影 */
+const MOON = new THREE.Vector3(-24, 16, -130);
+addGlow(GLOW_MOON, MOON.x, MOON.y, MOON.z, 58, 1.0);
+{
+  const moon=new THREE.Mesh(new THREE.SphereGeometry(7,24,24), new THREE.MeshBasicMaterial({color:0xf2f5ff, toneMapped:false, fog:false}));
+  moon.position.copy(MOON); scene.add(moon);
+  // 海面月光带
+  const strip=new THREE.Mesh(new THREE.PlaneGeometry(16,150,1,30),
+    new THREE.MeshBasicMaterial({map:GLOW_MOON, color:0xaec6ff, blending:THREE.AdditiveBlending, transparent:true, opacity:.5, depthWrite:false, toneMapped:false}));
+  strip.rotation.x=-Math.PI/2; strip.position.set(MOON.x*0.55, 0.15, -55); scene.add(strip);
+}
+
+/* ---------- 光照 ---------- */
+scene.add(new THREE.AmbientLight(0x2a3a5c, 0.8));
+const hemi=new THREE.HemisphereLight(0x3a4f86, 0x231a14, 0.7); scene.add(hemi);
+const moonLight=new THREE.DirectionalLight(0xaac4ff, 0.6); moonLight.position.copy(MOON); scene.add(moonLight);
+const warm=new THREE.DirectionalLight(0xffb070, 0.55); warm.position.set(14,16,34); scene.add(warm);
+
+/* ---------- 海洋 ---------- */
+const ocean = new THREE.Mesh(
+  new THREE.PlaneGeometry(900, 600, 140, 90),
+  new THREE.MeshStandardMaterial({color:0x12304e, roughness:0.32, metalness:0.15, flatShading:false})
+);
+ocean.rotation.x=-Math.PI/2; ocean.position.set(0,0,-150);
+const oBase = ocean.geometry.attributes.position.array.slice();
+scene.add(ocean);
+
+/* ---------- 陆地（火山坡 + 海滩） ---------- */
+{
+  const g=new THREE.PlaneGeometry(220,170,120,90); g.rotateX(-Math.PI/2);
+  const pos=g.attributes.position, col=[];
+  const cBeach=new THREE.Color(0xb39a6e), cCobble=new THREE.Color(0x5a5048), cGreen=new THREE.Color(0x4a5a3a);
+  for(let i=0;i<pos.count;i++){
+    const x=pos.getX(i), z=pos.getZ(i); let y;
+    if(z<=0){ y=-1.2; } else {
+      const n=Math.sin(x*0.25)*0.4+Math.cos(z*0.3+x*0.1)*0.5+Math.sin((x+z)*0.7)*0.18;
+      y=groundH(z)+n*0.6 + Math.abs(x)*0.045; // 两侧略高，中间是街
+      if(Math.abs(x)<3.2) y=groundH(z)+0.05; // 街道压平
+    }
+    pos.setY(i,y);
+    let c = z<1.5 ? cBeach : (Math.abs(x)<3.4 ? cCobble : cCobble.clone().lerp(cGreen, Math.min(Math.abs(x)/40,0.6)));
+    if(z>1.5 && z<4) c = cBeach.clone().lerp(cCobble, (z-1.5)/2.5);
+    col.push(c.r,c.g,c.b);
+  }
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col,3)); g.computeVertexNormals();
+  scene.add(new THREE.Mesh(g, new THREE.MeshStandardMaterial({vertexColors:true, roughness:0.96, metalness:0})));
+}
+
+/* ---------- 房子 ---------- */
+const houseGeo = new THREE.BoxGeometry(1,1,1);
+const roofGeo = new THREE.ConeGeometry(0.8,0.55,4);
+const winGeo = new THREE.PlaneGeometry(0.34,0.46);
+const PALETTE=[0xd96c5f,0xe7a13a,0x49b3a6,0xf0c64e,0xdf6aa0,0xeae6da,0x6fb8e0,0xd97a52,0x7fae84,0xc85b7c];
+const ROOFS=[0x8c3a2c,0x9c4533,0x33415c,0x5a4636];
+const winMat=new THREE.MeshStandardMaterial({color:0x110a04, emissive:0xffcf8a, emissiveIntensity:2.6, roughness:1});
+const winMatDim=new THREE.MeshStandardMaterial({color:0x110a04, emissive:0xffbf6e, emissiveIntensity:1.1, roughness:1});
+
+function makeHouse(x,z, scaleHint){
+  const gy=groundH(z);
+  const w=rnd(2.2,3.4), d=rnd(2.2,3.4), h=rnd(2.6,5.2)*scaleHint;
+  const body=new THREE.Mesh(houseGeo, new THREE.MeshStandardMaterial({color:PALETTE[(Math.random()*PALETTE.length)|0], roughness:0.9, metalness:0}));
+  body.scale.set(w,h,d); body.position.set(x, gy+h/2, z);
+  const yaw=(x<0?1:-1)*rnd(0.05,0.22)+rnd(-0.1,0.1); body.rotation.y=yaw; scene.add(body);
+  const roof=new THREE.Mesh(roofGeo, new THREE.MeshStandardMaterial({color:ROOFS[(Math.random()*ROOFS.length)|0], roughness:0.85}));
+  roof.scale.set(Math.max(w,d)*0.92, 1, Math.max(w,d)*0.92); roof.rotation.y=Math.PI/4; roof.position.set(x, gy+h+0.26, z); roof.rotation.y+=yaw; scene.add(roof);
+  // 朝向街道（x->0）的窗
+  const faceSign = x<0?1:-1;
+  const rows=Math.max(1, Math.round(h/1.7));
+  for(let r=0;r<rows;r++){
+    const wy=gy+0.8+r*1.5; if(wy>gy+h-0.4) break;
+    for(let cN=-1;cN<=1;cN++){
+      if(Math.random()<0.18) continue;
+      const lit = Math.random()<0.78;
+      const win=new THREE.Mesh(winGeo, lit ? (Math.random()<0.5?winMat:winMatDim) : new THREE.MeshStandardMaterial({color:0x223,roughness:1}));
+      win.position.set(x + faceSign*(w/2+0.02), wy, z + cN*(d*0.28));
+      win.rotation.y = faceSign>0 ? Math.PI/2 : -Math.PI/2; win.rotation.y+=yaw;
+      scene.add(win);
+      if(lit && Math.random()<0.4) addGlow(GLOW_WARM, win.position.x+faceSign*0.05, win.position.y, win.position.z, rnd(0.7,1.05), .32);
+    }
+  }
+}
+// 沿街两侧顺坡而下
+for(let z=6; z<58; z+=rnd(4.2,5.6)){
+  for(const side of [-1,1]){
+    const n = 1 + (Math.random()<0.6?1:0);
+    for(let k=0;k<n;k++){
+      const x = side*(4.3 + k*4.6 + rnd(-0.4,0.6));
+      makeHouse(x, z+rnd(-1.2,1.2), 1);
+    }
+  }
+}
+// 后山多堆几排（剪影层次）
+for(let z=44; z<64; z+=rnd(3.6,5)){
+  for(const side of [-1,1]){
+    const x=side*rnd(10,26); makeHouse(x,z, rnd(0.8,1.1));
+  }
+}
+
+/* ---------- 教堂地标（白墙钟楼） ---------- */
+{
+  const z=54, x=-9, gy=groundH(z);
+  const wallMat=new THREE.MeshStandardMaterial({color:0xeee7d6, roughness:0.9});
+  const nave=new THREE.Mesh(houseGeo, wallMat); nave.scale.set(5,5.5,8); nave.position.set(x,gy+2.75,z); scene.add(nave);
+  const roof=new THREE.Mesh(new THREE.BoxGeometry(5.4,1.4,8.4), new THREE.MeshStandardMaterial({color:0x8c3a2c,roughness:0.85})); roof.position.set(x,gy+5.9,z); scene.add(roof);
+  const tower=new THREE.Mesh(houseGeo, wallMat); tower.scale.set(2.6,9,2.6); tower.position.set(x-1.0,gy+4.5,z-3.8); scene.add(tower);
+  const spire=new THREE.Mesh(new THREE.ConeGeometry(2,2.6,4), new THREE.MeshStandardMaterial({color:0x6a3326})); spire.rotation.y=Math.PI/4; spire.position.set(x-1.0,gy+10.3,z-3.8); scene.add(spire);
+  // 发光拱门
+  const door=new THREE.Mesh(new THREE.PlaneGeometry(1.4,2.4), new THREE.MeshStandardMaterial({color:0x110a04,emissive:0xffcc80,emissiveIntensity:2.8,roughness:1}));
+  door.position.set(x,gy+1.4,z-4.02); scene.add(door); addGlow(GLOW_WARM,x,gy+1.6,z-4.2,4,.7);
+  addGlow(GLOW_WARM, x-1.0, gy+7.4, z-3.8, 3, .5); // 钟楼灯
+}
+
+/* ---------- 棕榈树 ---------- */
+const frondGeo = new THREE.ConeGeometry(0.16, 2.6, 4); frondGeo.translate(0,1.3,0); // 从基部向上延伸
+const frondMat = new THREE.MeshStandardMaterial({color:0x2c6238, roughness:0.85, side:THREE.DoubleSide});
+function makePalm(x,z){
+  const gy=groundH(z), h=rnd(3.4,5.4), lean=rnd(-0.1,0.1);
+  const trunk=new THREE.Mesh(new THREE.CylinderGeometry(0.1,0.2,h,6), new THREE.MeshStandardMaterial({color:0x5b4632,roughness:0.95}));
+  trunk.position.set(x,gy+h/2,z); trunk.rotation.z=lean; scene.add(trunk);
+  const tx=x+Math.sin(lean)*h, ty=gy+h;
+  const nF=7;
+  for(let i=0;i<nF;i++){
+    const piv=new THREE.Group(); piv.position.set(tx,ty,z);
+    const fr=new THREE.Mesh(frondGeo, frondMat); fr.scale.set(0.7,1,0.7);
+    piv.add(fr);
+    piv.rotation.y = i/nF*Math.PI*2 + rnd(-0.1,0.1);
+    piv.rotation.x = 2.35 + rnd(-0.15,0.15);  // 外伸后下垂
+    scene.add(piv);
+  }
+}
+for(let z=4; z<50; z+=rnd(6,10)){ makePalm(rnd(2.6,3.4), z); makePalm(-rnd(2.6,3.4), z+3); }
+for(let i=0;i<6;i++) makePalm(rnd(-14,14), rnd(0,3)); // 海滩
+
+/* ---------- 远处火山岛 ---------- */
+{
+  const volc=new THREE.Mesh(new THREE.ConeGeometry(46,40,40), new THREE.MeshStandardMaterial({color:0x111a2e, roughness:1}));
+  volc.position.set(120,8,-150); scene.add(volc);
+  addGlow(GLOW_EMBER, 120, 44, -150, 14, .8); // 火山口余烬
+  const isl=new THREE.Mesh(new THREE.ConeGeometry(60,22,30), new THREE.MeshStandardMaterial({color:0x10182a, roughness:1}));
+  isl.position.set(-120,2,-160); scene.add(isl);
+}
+
+/* ---------- 萤火/余烬粒子 ---------- */
+let fire;
+{
+  const N=130, g=new THREE.BufferGeometry(), p=new Float32Array(N*3), ph=new Float32Array(N);
+  for(let i=0;i<N;i++){ p[i*3]=rnd(-24,24); p[i*3+1]=rnd(1,9); p[i*3+2]=rnd(4,52); ph[i]=Math.random()*6.28; }
+  g.setAttribute('position', new THREE.BufferAttribute(p,3));
+  fire=new THREE.Points(g, new THREE.PointsMaterial({map:GLOW_WARM, color:0xffcf90, size:0.9, transparent:true, opacity:.85, depthWrite:false, blending:THREE.AdditiveBlending, toneMapped:false}));
+  fire.userData.ph=ph; scene.add(fire);
+}
+
+/* ---------- 辉光后期 ---------- */
+const composer=new EffectComposer(renderer);
+composer.addPass(new RenderPass(scene,camera));
+const bloom=new UnrealBloomPass(new THREE.Vector2(innerWidth,innerHeight), 0.55, 0.45, 0.82);
+composer.addPass(bloom);
+composer.addPass(new OutputPass());
+
+/* ---------- 相机运镜（自动下行 + 拖动环顾） ---------- */
+let t=0, look={yaw:0,pitch:0}, drag=null;
+function camPos(tt){ const z=46-tt*40; return new THREE.Vector3(Math.sin(tt*6.0)*1.4, groundH(z)+2.4, z); }
+addEventListener('pointerdown', e=>{ drag={x:e.clientX,y:e.clientY,yaw:look.yaw,pitch:look.pitch}; document.body.classList.add('dragging'); });
+addEventListener('pointerup', ()=>{ drag=null; document.body.classList.remove('dragging'); });
+addEventListener('pointermove', e=>{ if(!drag) return;
+  look.yaw = THREE.MathUtils.clamp(drag.yaw + (e.clientX-drag.x)*0.0024, -0.85, 0.85);
+  look.pitch = THREE.MathUtils.clamp(drag.pitch - (e.clientY-drag.y)*0.0018, -0.32, 0.34);
+});
+
+addEventListener('resize', ()=>{ camera.aspect=innerWidth/innerHeight; camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth,innerHeight); composer.setSize(innerWidth,innerHeight); });
+
+const clock=new THREE.Clock(); let started=false, fade=1;
+function animate(){
+  requestAnimationFrame(animate);
+  const dt=Math.min(clock.getDelta(),0.05), tm=clock.elapsedTime;
+  t += dt*0.0125; if(t>1){ t=0; } // 循环
+
+  // 海面波动
+  const arr=ocean.geometry.attributes.position.array;
+  for(let i=0;i<arr.length;i+=3){ const x=oBase[i],y=oBase[i+1];
+    arr[i+2]=oBase[i+2]+Math.sin(x*0.06+tm*0.8)*0.5+Math.cos(y*0.05+tm*0.6)*0.5; }
+  ocean.geometry.attributes.position.needsUpdate=true;
+
+  // 粒子
+  const fp=fire.geometry.attributes.position.array, fph=fire.userData.ph;
+  for(let i=0;i<fp.length/3;i++){ fp[i*3+1]+=Math.sin(tm*0.8+fph[i])*0.004+0.006; if(fp[i*3+1]>10) fp[i*3+1]=1; fp[i*3]+=Math.sin(tm*0.5+fph[i])*0.004; }
+  fire.geometry.attributes.position.needsUpdate=true;
+
+  // 相机
+  const p=camPos(t); const bob=Math.sin(tm*1.2)*0.05;
+  camera.position.set(p.x, p.y+bob, p.z);
+  const dir=new THREE.Vector3(Math.sin(look.yaw)*0.9, -0.12+look.pitch, -1).normalize();
+  const tgt=p.clone().add(dir.multiplyScalar(10)); tgt.y+=bob; camera.lookAt(tgt);
+
+  composer.render();
+
+  if(!started){ started=true; onReady(); }
+}
+animate();
+
+function onReady(){
+  setTimeout(()=>document.getElementById('load').classList.add('hide'), 600);
+  setTimeout(()=>document.getElementById('title').classList.add('show'), 1200);
+  setTimeout(()=>document.getElementById('title').classList.remove('show'), 8500);
+  setTimeout(()=>document.getElementById('hint').classList.add('show'), 2000);
+  setTimeout(()=>document.getElementById('hint').classList.remove('show'), 12000);
+}
+</script>
+</body>
+</html>
